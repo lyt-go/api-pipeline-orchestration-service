@@ -35,11 +35,15 @@ func NewBatchCollector(cache *runtimekit.SnapshotCache, gate <-chan struct{}) *B
 }
 
 func (c *BatchCollector) Submit(key string, payload []byte) <-chan []byte {
+	// 调用方可能在提交后复用底层缓冲区写入下一批字节，因此在提交这一刻
+	// 立即对 payload 做快照拷贝，使排队中的数据保留提交时的内容，不受
+	// 后续批次污染。
+	snapshot := append([]byte(nil), payload...)
 	result := make(chan []byte, 1)
 	go func() {
 		<-c.gate
-		c.cache.Put(key, payload)
-		result <- payload
+		c.cache.Put(key, snapshot)
+		result <- snapshot
 	}()
 	return result
 }
