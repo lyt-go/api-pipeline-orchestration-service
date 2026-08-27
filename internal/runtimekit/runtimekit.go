@@ -97,15 +97,18 @@ func BuildChecker(enabled bool, prefix string) Checker {
 	return &PrefixChecker{Prefix: prefix}
 }
 
-// Produce owns closing out, including validation failures.
+// Produce owns closing out, including validation failures. Closing out on
+// every return path guarantees that any values already sent can still be
+// drained by the receiver and that a range loop terminates even when an
+// empty endpoint aborts the run early.
 func Produce(values []string, out chan<- string) error {
+	defer close(out)
 	for _, value := range values {
 		if value == "" {
 			return errors.New("empty endpoint")
 		}
 		out <- value
 	}
-	close(out)
 	return nil
 }
 

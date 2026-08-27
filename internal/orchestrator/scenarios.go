@@ -58,18 +58,18 @@ func ValidateEndpoint(checker runtimekit.Checker, endpoint string) error {
 
 func CollectEndpoints(values []string) ([]string, error) {
 	out := make(chan string)
-	errCh := make(chan error)
-	var wg sync.WaitGroup
+	errCh := make(chan error, 1) // buffered so Produce never blocks sending its error
 	go func() {
-		wg.Add(1)
-		defer wg.Done()
 		errCh <- runtimekit.Produce(values, out)
 	}()
 	collected := make([]string, 0, len(values))
+	// range over out only exits once Produce closes it, which it always does —
+	// including on the early-return error path — so the loop terminates promptly
+	// even when a bad (empty) endpoint aborts the run. Values sent before the
+	// failure are drained here and returned alongside the error.
 	for value := range out {
 		collected = append(collected, value)
 	}
-	wg.Wait()
 	return collected, <-errCh
 }
 
