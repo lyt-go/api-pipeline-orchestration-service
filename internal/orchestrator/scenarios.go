@@ -161,13 +161,26 @@ func NewAsyncIdentityLogger(pool *runtimekit.RequestPool) *AsyncIdentityLogger {
 	return &AsyncIdentityLogger{pool: pool}
 }
 
+// Begin starts an asynchronous identity flush for the given identity.
+//
+// The async flush resolves when gate is closed. Because gate may not fire until
+// long after the caller's request has ended and returned its state to the pool,
+// the state object can be reused by a later request (B) before A's flush runs.
+// To keep each request's identity intact across such reuse, the identity is
+// captured into a private snapshot here; the goroutine reads only that snapshot
+// and never touches the (possibly reused) pooled state. The returned result
+// channel therefore always carries the identity that began this request.
 func (l *AsyncIdentityLogger) Begin(identity string, gate <-chan struct{}) (<-chan string, func()) {
 	state := l.pool.Get()
 	state.Identity = identity
+	// Snapshot before launching the goroutine: the pooled state may be reused
+	// and overwritten once release() returns it to the pool, so the async flush
+	// must not read state.Identity after that point.
+	snapshot := state.Identity
 	result := make(chan string, 1)
 	go func() {
 		<-gate
-		result <- state.Identity
+		result <- snapshot
 	}()
 	return result, func() { l.pool.Put(state) }
 }
