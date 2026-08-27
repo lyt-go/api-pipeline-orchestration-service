@@ -114,13 +114,13 @@ func processEndpoint(pool *runtimekit.PermitPool, endpoint string) error {
 
 func ProcessBatch(pool *runtimekit.PermitPool, endpoints []string) error {
 	for _, endpoint := range endpoints {
-		permit, err := pool.Acquire()
-		if err != nil {
+		// Delegate per-endpoint acquire+release to processEndpoint: its defer
+		// runs on each call's return, so a permit is released as soon as that
+		// endpoint is done. A defer placed directly in this loop body would
+		// instead survive the whole batch, holding every permit until this
+		// function returns and exhausting the pool mid-batch.
+		if err := processEndpoint(pool, endpoint); err != nil {
 			return err
-		}
-		defer permit.Close()
-		if endpoint == "" {
-			return errors.New("empty endpoint")
 		}
 	}
 	return nil

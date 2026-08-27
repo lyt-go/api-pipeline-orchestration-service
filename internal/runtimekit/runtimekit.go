@@ -149,9 +149,12 @@ type Permit struct {
 }
 
 func (p *PermitPool) Acquire() (*Permit, error) {
-	p.inUse.Add(1)
 	select {
 	case p.permits <- struct{}{}:
+		// Only count a permit as in use once it is actually held; a failed
+		// acquire returns no Permit, so there is nothing to Close and the
+		// counter must not be touched.
+		p.inUse.Add(1)
 		return &Permit{pool: p}, nil
 	default:
 		return nil, errors.New("downstream permit exhausted")
